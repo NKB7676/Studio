@@ -228,6 +228,9 @@ HEAD = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="widt
 PUBLIC = {  # Google asks for these two pages before the Drive connection can be published
     "/about": HEAD + """<h1>Studio</h1><p>A private, single-user tool that generates images and videos and saves them to its owner's Google Drive.</p>
 <p><a href="/privacy">Privacy policy</a></p><p><a href="/">Owner sign in</a></p>""",
+    "/terms": HEAD + """<h1>Studio terms of service</h1><p>Studio is a private tool for its owner's use only. No accounts or services are offered to the public.</p>
+<p>The owner is responsible for the content generated and for following the terms of Higgsfield, Google and Render. The tool is provided as is, without warranty.</p>
+<p><a href="/privacy">Privacy policy</a> | <a href="/about">Home</a></p>""",
     "/privacy": HEAD + """<h1>Studio privacy policy</h1><p>Studio is a private tool used only by its owner.</p>
 <p><b>Google Drive.</b> The app creates a folder named Studio in the owner's Drive, saves generated images, videos and the history list there, and reads those files back to show them. It asks only for access to files it creates or that are opened with it.</p>
 <p><b>Sharing.</b> Prompts and reference files are sent to Higgsfield to make the results. The app is hosted on Render. Google Drive data is not sold, used for advertising or used to train AI models.</p>
