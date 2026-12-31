@@ -1,0 +1,173 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#171a21;--soft:#5d6472;--line:#dfe2e8;--accent:#2f55d4;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--ink:#eceef2;--soft:#a0a7b5;--line:#2e333e;--accent:#4a6fe8;--bad:#ff8a80}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 24px}
+h1{font-size:20px;margin:0}h2{font-size:17px;margin:0}
+main{display:grid;grid-template-columns:400px 1fr;gap:24px;align-items:start;padding:0 24px 24px}
+.panel,.job{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.panel{padding:16px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button,select{min-height:44px;cursor:pointer}button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:flex;gap:4px}.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+label{display:grid;gap:4px;font-size:13px;color:var(--soft)}label>*{width:100%;color:var(--ink);font-size:15px;min-height:44px}
+textarea{width:100%;min-height:144px;resize:vertical}
+.zone{border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:8px}.zone>button{width:100%}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}.thumb{width:80px;font-size:13px;margin-top:8px;overflow:hidden;text-align:center}
+.thumb img,.thumb video{width:80px;height:64px;object-fit:cover;border-radius:8px;cursor:pointer}.thumb button{width:100%;padding:0}
+.foot{position:sticky;bottom:-16px;background:var(--card);padding:8px 0 16px;margin-bottom:-16px}
+#go{width:100%;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.day{margin:16px 0 8px;color:var(--soft);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:16px;align-items:start}
+.job{overflow:hidden}.media{aspect-ratio:4/3;background:var(--bg);display:grid;place-items:center;color:var(--soft);padding:8px;text-align:center}
+.media>img,.media>video{width:100%;height:100%;object-fit:contain;min-height:0}.media{padding:0;grid-template:100%/100%}
+.body{padding:12px;display:grid;gap:8px}.body p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.body small{color:var(--soft)}.body .err{color:var(--bad)}.acts{display:flex;gap:8px;flex-wrap:wrap}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:96vw}#view img{max-width:90vw;max-height:80vh;display:block;margin-bottom:8px}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:0 16px 16px}.panel{position:static;max-height:none}.foot{bottom:0}header{padding:12px 16px}}
+</style>
+<header><h1>Studio</h1><nav class="seg"><button id="tab_video" class="on">Video</button><button id="tab_image">Images</button></nav><button id="keybtn">Connect API key</button></header>
+<dialog id="keybox"><p>Paste the API key from <a href="https://open.higgsfield.ai/api-keys" target="_blank">open.higgsfield.ai</a>.</p><input id="key" type="password" autocomplete="off" size="32"><p class="acts"><button id="ksave">Save</button><button id="kremove">Remove key</button><button id="kclose">Close</button></p><p id="kmsg"></p></dialog>
+<dialog id="view"><img alt="Full size result"><form method="dialog"><button>Close</button></form></dialog>
+<main>
+<section class="panel">
+ <div class="row"><label>Model<select id="model"></select></label><label id="modeBox">Mode<select id="mode"></select></label></div>
+ <textarea id="prompt" aria-label="Prompt"></textarea>
+ <div id="files"></div>
+ <div class="row"><label>Quality<select id="quality"></select></label><label id="ratioBox">Ratio<select id="ratio"></select></label><label id="durBox">Duration (seconds)<input id="dur" type="number" min="4" max="30" value="4"></label></div>
+ <div class="foot"><p id="cost"></p><button id="go">Generate</button><p id="msg" role="status"></p></div>
+</section>
+<section><div class="bar"><h2>Results</h2><div class="seg" id="filters"></div></div><div id="history"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id), el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
+const M="meta/muse-video-2.0/",R=["1:1","16:9","9:16","4:3","3:4"];
+const IMG=["image_urls","images","image",20],VID=["video_urls","videos","video",5],AUD=["audio_urls","audio","audio",5],SRC=["video_url","source video","video",1],REF=["ref","reference photos","image",10];
+// add new models here
+const VIDEO=[{name:"Muse Video 2.0",qualities:["720p"],modes:[
+ {name:"Text to video",id:M+"text-to-video",rate:.08,files:[IMG,VID,AUD]},
+ {name:"Reference to video",id:M+"reference-to-video",rate:.08,videoRate:.16,files:[IMG,VID,AUD]},
+ {name:"Edit video",id:M+"edit",rate:.16,files:[SRC,IMG]},
+ {name:"Extend video",id:M+"extend",rate:.16,noRatio:true,files:[SRC,IMG,VID,AUD]}]}];
+const IM=[{name:"Soul 2",id:"higgsfield-ai/soul/v2/standard",price:{"720p":.0032,"1080p":.0057}},
+ {name:"Muse Image 2.0",id:"meta/muse-image-2.0/text-to-image",price:{"1k":.01,"2k":.01},edit:"meta/muse-image-2.0/edit"},
+ {name:"Seedream 5.0 Pro",id:"bytedance/seedream/v5.0/pro/text-to-image",price:{"1k":.054,"1.5k":.054,"2k":.108}}];
+let tab="video",picked={},history_=[],hasKey=false,driveOn=false,filter="All",busy=false;
+// each tab keeps its own settings and prompt
+const saved={video:{model:0,mode:0,ratio:"16:9",prompt:""},image:{model:0,ratio:"1:1",prompt:""}};
+const isImg=()=>tab=="image", im=()=>IM[$("model").value], vm=()=>VIDEO[$("model").value];
+function cur(){const m=vm().modes[$("mode").value];return m.id==M+"text-to-video"&&[IMG,VID,AUD].some(s=>(picked[s[0]]||[]).length)?vm().modes[1]:m}
+const fill=(id,list,value)=>{$(id).replaceChildren(...list.map(([v,t])=>new Option(t,v)));if(list.some(x=>x[0]==value))$(id).value=value};
+const same=a=>a.map(x=>[x,x]);
+const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"X-Studio":"1"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw Error(j.error);return j};
+let quoteNo=0;
+async function cost(){const n=++quoteNo,q=$("quality").value,d=+$("dur").value;let id,usd;
+ if(isImg()){id=(picked.ref||[]).length&&im().edit||im().id;usd=im().price[q]}
+ else{const m=cur();id=m.id;usd=((picked.video_urls||[]).length&&m.videoRate||m.rate)*d}
+ $("cost").textContent=`Estimated cost: $${usd.toFixed(3)}`;
+ if(!isImg()&&!(d>=4&&d<=30))return;
+ try{const r=await post("/api/estimate",{model:id,args:{prompt:"x",resolution:q,aspect_ratio:$("ratio").value,...(isImg()?{}:{duration:d})}});if(n==quoteNo)$("cost").textContent=`Higgsfield quote: $${r.usd}`}catch(e){}}
+const TYPES={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",wav:"audio/wav"};
+const typeOf=f=>TYPES[f.name.split(".").pop().toLowerCase()]||"";
+const exts=k=>Object.keys(TYPES).filter(e=>TYPES[e].startsWith(k+"/")).map(e=>"."+e);
+function insert(tag){const t=$("prompt");t.setRangeText(tag+" ",t.selectionStart,t.selectionEnd,"end");t.focus()}
+function add(spec,list){const [key,label,kind,max]=spec,all=max>1?[...(picked[key]||[])]:[],bad=[];
+ for(const f of list)(typeOf(f).startsWith(kind+"/")?all:bad).push(f);
+ $("msg").textContent=bad.length?`Not added: ${bad.map(f=>f.name).join(", ")}. Use ${exts(kind).join(" ")}.`:all.length>max?`Only the first ${max} kept for ${label}.`:"";
+ picked[key]=all.slice(0,max);
+ if(key=="ref"&&picked.ref.length&&!im().edit){$("model").value=1;sync();$("msg").textContent="Switched to Muse Image 2.0 so your photo is used."}
+ draw(spec);cost()}
+function draw(spec){const key=spec[0],tag={image_urls:"@Image",video_urls:"@Video",audio_urls:"@Audio"}[key],box=$("t_"+key);if(!box)return;
+ box.replaceChildren(...(picked[key]||[]).map((f,i)=>{const kind=spec[2],name=tag?tag+(i+1):f.name;
+  const pic=kind=="audio"?el("span"):el(kind=="image"?"img":"video",{src:URL.createObjectURL(f),title:f.name,muted:true,onclick:()=>tag&&insert(name)});
+  return el("div",{className:"thumb"},pic,el("div",{textContent:name}),el("button",{textContent:"Remove",onclick:()=>{picked[key].splice(i,1);draw(spec);cost()}}))}))}
+function zone(spec){const [key,label,kind,max]=spec;
+ const input=el("input",{type:"file",accept:exts(kind).join(),multiple:max>1,hidden:true,onchange:()=>{add(spec,[...input.files]);input.value=""}});
+ input.dataset.f=key;
+ const z=el("div",{className:"zone"},el("button",{type:"button",textContent:`Add ${label}`+(max>1?` (max ${max})`:""),title:"Or drag files here",onclick:()=>input.click()}),input,el("div",{className:"thumbs",id:"t_"+key}));
+ z.ondragover=e=>e.preventDefault();z.ondrop=e=>{e.preventDefault();add(spec,[...e.dataTransfer.files])};return z}
+// labels, quality list and upload zones follow the chosen model and mode
+function sync(){const img=isImg();$("modeBox").hidden=$("durBox").hidden=img;
+ fill("quality",same(img?Object.keys(im().price):vm().qualities),$("quality").value);
+ const specs=img?[REF]:cur().files;$("files").replaceChildren(...specs.map(zone));specs.forEach(draw);
+ $("ratioBox").hidden=!img&&!!cur().noRatio;cost()}
+function show(t){saved[tab]={model:$("model").value,mode:$("mode").value,ratio:$("ratio").value,prompt:$("prompt").value};
+ tab=t;const s=saved[t];for(const x of ["video","image"])$("tab_"+x).className=x==t?"on":"";
+ fill("model",(isImg()?IM:VIDEO).map((m,i)=>[i,m.name]),s.model);
+ if(!isImg())fill("mode",vm().modes.map((m,i)=>[i,m.name]),s.mode);
+ fill("ratio",same(isImg()?R:[...R,"21:9"]),s.ratio);
+ $("prompt").value=s.prompt;$("msg").textContent="";
+ $("prompt").placeholder=isImg()?"Describe the image. Ctrl+V adds a screenshot.":"Describe the scene. Refer to files as @Image1, @Video1, @Audio1. Ctrl+V adds a screenshot.";
+ sync();render()}
+async function upload(f){const r=await fetch("/api/upload",{method:"POST",headers:{"X-Studio":"1","Content-Type":typeOf(f)},body:f}),j=await r.json();if(!r.ok)throw Error(`${f.name}: ${j.error}`);return j.url}
+const seconds=f=>new Promise(ok=>{const v=el("video",{preload:"metadata",onloadedmetadata:()=>ok(v.duration),onerror:()=>ok(null)});v.src=URL.createObjectURL(f)});
+async function generate(){const img=isImg(),prompt=$("prompt").value,files=[],m=img?null:cur(),d=+$("dur").value;let total=0;
+ if(!prompt.trim())throw Error("Write a prompt first.");
+ if(img){if((picked.ref||[]).length&&!im().edit)throw Error("This model can't read a photo. Remove it or choose Muse Image 2.0.");
+  for(const f of picked.ref||[])files.push({field:"image_urls",file:f})}
+ else{if(!Number.isInteger(d)||d<4||d>30)throw Error("Duration must be 4 to 30 seconds.");
+  for(const [key] of m.files)for(const f of picked[key]||[]){
+   if(!typeOf(f).startsWith("image")){const s=await seconds(f);if(s!==null&&s<4)throw Error(f.name+" is shorter than 4 s.");if(typeOf(f).startsWith("video"))total+=s||0}
+   files.push({field:key,file:f})}
+  if(total>30)throw Error("Input videos exceed 30 s in total.");
+  if(m.files[0]==SRC&&!files.some(f=>f.field=="video_url"))throw Error("Add a source video.");
+  if(m.videoRate&&!files.length&&!prompt.includes("@"))throw Error("Add at least one reference file.")}
+ if(!confirm($("cost").textContent+". Generate?"))return;
+ const o={model:img?(files.length?im().edit:im().id):m.id,prompt,resolution:$("quality").value,aspect_ratio:!img&&m.noRatio?null:$("ratio").value,...(img?{}:{duration:d})};
+ const sig=JSON.stringify([o,files.map(x=>[x.field,x.file.name,x.file.size])]);
+ $("msg").textContent="Uploading and submitting…";
+ for(const x of files){x.url=await upload(x.file);delete x.file}
+ await post("/api/generate",{...o,files,sig});$("msg").textContent="Submitted. It appears in Results.";refresh()}
+$("go").onclick=async()=>{if(busy)return;busy=$("go").disabled=true;try{await generate()}catch(e){$("msg").textContent=e.message}busy=$("go").disabled=false};
+const GROUPS={All:()=>true,"In progress":s=>["submitting","generating","saving"].includes(s),Done:s=>s=="completed",Failed:s=>["error","failed","nsfw","canceled"].includes(s)};
+const WORDS={submitting:"Submitting",generating:"Generating",saving:"Saving",completed:"Done",error:"Error",failed:"Failed",nsfw:"Blocked as unsafe",canceled:"Canceled"};
+const NAMES=Object.fromEntries([...IM.flatMap(m=>[[m.id,m.name],[m.edit,m.name]]),...VIDEO.flatMap(v=>v.modes.map(m=>[m.id,`${v.name}, ${m.name.toLowerCase()}`]))]);
+function reuse(h){const img=isImg(),i=img?IM.findIndex(m=>m.id==h.model||m.edit==h.model):0;
+ if(i>=0)$("model").value=i;
+ if(!img){const k=vm().modes.findIndex(m=>m.id==h.model);if(k>=0)$("mode").value=k;$("dur").value=h.duration||4}
+ $("prompt").value=h.prompt;sync();const a=h.args||{};
+ if(a.resolution)$("quality").value=a.resolution;if(a.aspect_ratio)$("ratio").value=a.aspect_ratio;
+ cost();$("msg").textContent="Prompt and settings restored. Add any reference files again.";$("prompt").focus()}
+function card(h){const img=h.kind=="image",outs=h.outputs||(h.video?[h.video]:[]),state=h.status=="generating"&&h.state=="queued"?"Queued":WORDS[h.status]||h.status;
+ const media=el("div",{className:"media"},outs[0]?(img?el("img",{src:outs[0],alt:h.prompt,loading:"lazy",onclick:()=>{$("view").querySelector("img").src=outs[0];$("view").showModal()}}):el("video",{src:outs[0],controls:true,preload:"metadata"})):state+(GROUPS["In progress"](h.status)?"…":""));
+ const price=h.usd?(GROUPS.Failed(h.status)&&h.status!="error"?"Not charged":`$${h.usd}`):"";
+ const acts=el("div",{className:"acts"}),btn=(t,f)=>acts.append(el("button",{textContent:t,onclick:f}));
+ outs.forEach((src,i)=>btn(outs.length>1?`Download ${i+1}`:"Download",()=>el("a",{href:src,download:src.split("/").pop()}).click()));
+ btn("Reuse",()=>reuse(h));
+ if(h.status=="saving")(h.remote||[]).forEach(u=>acts.append(el("a",{href:u,target:"_blank",textContent:"Open on Higgsfield"})));
+ if(h.status=="error"&&h.request_id)btn("Check again (free)",async()=>{await post("/api/recheck",{id:h.id});refresh()});
+ if(h.status=="generating"&&h.state!="in_progress")btn("Cancel",async()=>{try{await post("/api/cancel",{id:h.id})}catch(e){alert("Could not cancel: "+e.message)}});
+ if(!GROUPS["In progress"](h.status)&&(driveOn||h.status!="completed")){btn("Delete",async()=>{if(!confirm(h.saved?"Remove from the app? The copy in Drive stays.":"Remove from the app?"))return;try{await post("/api/delete",{id:h.id});refresh()}catch(e){alert(e.message)}});acts.lastChild.disabled=h.status=="completed"&&!h.saved&&!h.lost}
+ return el("article",{className:"job"},media,el("div",{className:"body"},
+  el("small",{textContent:[state,NAMES[h.model]||h.model,h.args?.resolution,h.args?.aspect_ratio,h.duration&&h.duration+" s",price,h.saved?"Saved to Drive":h.lost?"File no longer on Higgsfield":driveOn&&h.status=="completed"&&"Saving to Drive…"].filter(Boolean).join(", ")}),
+  el("p",{textContent:h.prompt,title:h.prompt}),el("small",{className:"err",textContent:h.error||""}),acts))}
+// unchanged cards are kept, so a playing video isn't restarted by the 5 s refresh
+const cards=new Map();let shown="";
+function render(){const mine=history_.filter(h=>(h.kind||"video")==tab),list=mine.filter(h=>GROUPS[filter](h.status));
+ $("filters").replaceChildren(...Object.keys(GROUPS).map(g=>el("button",{className:g==filter?"on":"",textContent:`${g} ${mine.filter(h=>GROUPS[g](h.status)).length}`,onclick:()=>{filter=g;render()}})));
+ const sig=tab+filter+JSON.stringify(list);if(sig==shown)return;shown=sig;
+ const out=[];let day="",grid;
+ for(const h of list){const d=(h.created||"").slice(0,10);if(d!=day){day=d;grid=el("div",{className:"grid"});out.push(el("h3",{className:"day",textContent:d}),grid)}
+  const k=JSON.stringify(h);let c=cards.get(h.id);if(!c||c.k!=k){c={k,node:card(h)};cards.set(h.id,c)}grid.append(c.node)}
+ if(!out.length)out.push(el("p",{textContent:mine.length?"Nothing with this status.":`No ${tab=="video"?"videos":"images"} yet. Write a prompt and select Generate.`}));
+ $("history").replaceChildren(...out)}
+async function refresh(){let data;try{const r=await fetch("/api/data");if(r.status==401)return location.reload();data=await r.json()}catch(e){$("msg").textContent="Can't reach app.py. Is its window still open?";return}
+ if(data.version!="28")$("msg").textContent="Wrong app.py version. Extract both files from the same zip.";
+ hasKey=data.has_key;$("keybtn").textContent=hasKey?"Manage API key":"Connect API key";history_=data.history;driveOn=data.drive;if(data.drive_error)$("msg").textContent="Google Drive: "+data.drive_error;render()}
+$("tab_video").onclick=()=>show("video");$("tab_image").onclick=()=>show("image");
+$("model").onchange=$("mode").onchange=sync;$("quality").onchange=$("ratio").onchange=$("dur").oninput=cost;
+$("keybtn").onclick=()=>{$("kmsg").textContent="";$("kremove").hidden=!hasKey;$("keybox").showModal()};
+const saveKey=async key=>{try{await post("/api/key",{key});$("key").value="";$("keybox").close();refresh()}catch(e){$("kmsg").textContent=e.message}};
+$("ksave").onclick=()=>$("key").value.trim()&&saveKey($("key").value);$("kremove").onclick=()=>saveKey("");$("kclose").onclick=()=>{$("key").value="";$("keybox").close()};
+document.addEventListener("paste",e=>{const data=e.clipboardData,imgs=[...data.items].filter(i=>i.kind=="file"&&i.type.startsWith("image/")).map(i=>i.getAsFile()).filter(Boolean);
+ if(!imgs.length||data.getData("text/plain")||$("keybox").open)return;e.preventDefault();
+ const spec=isImg()?REF:cur().files.find(f=>f[0]=="image_urls");
+ if(!spec)return $("msg").textContent="This mode does not take reference images.";
+ add(spec,imgs.map((f,i)=>new File([f],`pasted-${Date.now()}-${i+1}.${f.type.split("/")[1]}`,{type:f.type})))});
+fill("model",VIDEO.map((m,i)=>[i,m.name]));fill("mode",vm().modes.map((m,i)=>[i,m.name]));fill("ratio",same([...R,"21:9"]));fill("quality",same(vm().qualities));
+show("video");refresh();setInterval(refresh,5000);
+</script>
