@@ -1,4 +1,4 @@
-"""Copies results and the history list to a "Studio" folder in Google Drive."""
+"""Copies results and the history list to a "STUDIO VIDEO APP" folder in Google Drive."""
 import hashlib, json, mimetypes, os, threading, time, uuid
 import httpx
 
@@ -8,6 +8,7 @@ FOLDER = "application/vnd.google-apps.folder"
 KEYS = ("client_id", "client_secret", "refresh_token")
 PENDING = ("submitting", "generating", "saving")
 error, token, folder, restored, backed = "", ("", 0), "", False, None
+subfolders = {}
 
 def config():
     c = {k: os.environ.get("GOOGLE_" + k.upper(), "").strip() for k in KEYS}
@@ -36,10 +37,21 @@ def find(name, parent=""):
     files = req("GET", API, params={"q": q, "fields": "files(id)"}).json()["files"]
     return files[0]["id"] if files else ""
 
+def make(name, parent=""):
+    body = {"name": name, "mimeType": FOLDER, **({"parents": [parent]} if parent else {})}
+    return find(name, parent) or req("POST", API, json=body).json()["id"]
+
 def home():
     global folder
-    folder = folder or find("Studio") or req("POST", API, json={"name": "Studio", "mimeType": FOLDER}).json()["id"]
+    folder = folder or make("STUDIO VIDEO APP")
     return folder
+
+def place(name):  # history at the top, results in Images or Videos
+    if name.endswith(".json"):
+        return home()
+    key = "Videos" if name.endswith(".mp4") else "Images"
+    subfolders[key] = subfolders.get(key) or make(key, home())
+    return subfolders[key]
 
 def read(path):
     with open(path, "rb") as f:
@@ -48,7 +60,7 @@ def read(path):
 def put(name, data, file_id=""):
     kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
     r = req("PATCH" if file_id else "POST", UP + (f"/{file_id}" if file_id else ""), params={"uploadType": "resumable"},
-            json={} if file_id else {"name": name, "parents": [home()]}, headers={"X-Upload-Content-Type": kind})
+            json={} if file_id else {"name": name, "parents": [place(name)]}, headers={"X-Upload-Content-Type": kind})
     return req("PUT", r.headers["Location"], content=data, headers={"Content-Type": kind}).json()["id"]
 
 def download(file_id):
@@ -56,7 +68,8 @@ def download(file_id):
 
 def restore(app):  # after a restart, bring the list back before anything overwrites it
     global restored
-    file_id = find("history.json", home())
+    old = find("Studio")  # the folder earlier versions used
+    file_id = find("history.json", home()) or (old and find("history.json", old))
     if file_id:
         remote = json.loads(download(file_id))
         with app["lock"]:
@@ -91,7 +104,7 @@ def sync(app):
         try:
             if not all(os.path.exists(p) for p in job["outputs"]):
                 app["download"](job, job.get("remote", []))
-            ids = {p: find(os.path.basename(p), home()) or put(os.path.basename(p), read(p)) for p in job["outputs"]}
+            ids = {p: find(os.path.basename(p), place(os.path.basename(p))) or put(os.path.basename(p), read(p)) for p in job["outputs"]}
             app["update"](job["id"], saved=True, drive=ids)
         except app["Rejected"]:
             app["update"](job["id"], lost=True)
